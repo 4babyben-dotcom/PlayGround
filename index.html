@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>Dig to Swampy</title>
+  <title>Dig for Water</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -49,14 +49,14 @@
   (() => {
     const canvas=document.getElementById('game'), ctx=canvas.getContext('2d'), countEl=document.getElementById('count'), hint=document.getElementById('hint');
     let W,H,dpr,grid,cols,rows,particles=[],ducks=[],drops=[],win=false,lose=false,drag=false,started=false,wonAt=0;
-    let currentLevel=-1, unlocked=Number(localStorage.getItem('swampyUnlocked')||1);
-    const SWAMPY={x:0,y:0,r:19,vx:0,vy:0,onGround:false};
+    let currentLevel=-1, unlocked=Number(localStorage.getItem('waterUnlocked')||1);
+    const WATER={x:0,y:0,r:10,vx:0,vy:0};
     const levels=[
       {name:'First Splash',pipe:.5,spawn:.5,ducks:[[.28,.55],[.72,.44],[.61,.68]],rock:[[.5,.48,.08,.09],[.18,.72,.10,.06]]},
       {name:'The Long Way',pipe:.78,spawn:.22,ducks:[[.35,.42],[.62,.58],[.84,.38]],rock:[[.48,.36,.07,.22],[.28,.64,.18,.07],[.70,.74,.10,.10]]},
       {name:'Rocky Route',pipe:.18,spawn:.82,ducks:[[.32,.38],[.50,.68],[.78,.44]],rock:[[.42,.30,.07,.30],[.62,.42,.07,.28],[.25,.72,.18,.08]]},
       {name:'Twin Towers',pipe:.50,spawn:.12,ducks:[[.18,.48],[.82,.48],[.50,.72]],rock:[[.30,.38,.10,.28],[.70,.38,.10,.28],[.46,.58,.08,.08]]},
-      {name:'Swampy\'s Maze',pipe:.82,spawn:.18,ducks:[[.32,.35],[.50,.58],[.72,.76]],rock:[[.25,.42,.30,.07],[.55,.30,.07,.30],[.45,.72,.30,.07],[.78,.48,.07,.22]]}
+      {name:'Watery Maze',pipe:.82,spawn:.18,ducks:[[.32,.35],[.50,.58],[.72,.76]],rock:[[.25,.42,.30,.07],[.55,.30,.07,.30],[.45,.72,.30,.07],[.78,.48,.07,.22]]}
     ];
 
     function resize(){
@@ -76,7 +76,7 @@
         const rx=r[0]*W, ry=r[1]*H, rw=r[2]*W, rh=r[3]*H;
         for(let y=Math.floor(ry/12);y<=Math.ceil((ry+rh)/12)&&y<rows;y++) for(let x=Math.floor(rx/12);x<=Math.ceil((rx+rw)/12)&&x<cols;x++) grid[y*cols+x]=2;
       }
-      SWAMPY.x=W*level.spawn; SWAMPY.y=H*.09; SWAMPY.vx=SWAMPY.vy=0;
+      WATER.x=W*level.spawn; WATER.y=H*.09; WATER.vx=WATER.vy=0;
       particles=[]; drops=[];
       ducks=level.ducks.map(d=>({x:d[0]*W,y:d[1]*H,r:16,g:0}));
       win=lose=false; countEl.textContent='0 / 3'; hint.style.opacity='1'; hint.textContent='DRAG THROUGH THE DIRT TO MAKE A PATH'; started=false;
@@ -100,17 +100,16 @@
     }
     function update(){
       if(!started||win||lose) return;
-      SWAMPY.vy+=.22;
-      SWAMPY.vx*=.995;
-      let nx=SWAMPY.x+SWAMPY.vx, ny=SWAMPY.y+SWAMPY.vy;
-      SWAMPY.onGround=false;
-      if(!solid(nx,SWAMPY.y)) SWAMPY.x=nx; else SWAMPY.vx*=-.15;
-      if(!solid(SWAMPY.x,ny)){ SWAMPY.y=ny; } else { SWAMPY.vy=0; SWAMPY.onGround=true; }
-      if(SWAMPY.x-SWAMPY.r<0||SWAMPY.x+SWAMPY.r>W) SWAMPY.vx*=-.25;
-      for(const d of ducks){ if(!d.g && Math.hypot(SWAMPY.x-d.x,SWAMPY.y-d.y)<SWAMPY.r+d.r){d.g=1; for(let i=0;i<16;i++)particles.push({x:d.x,y:d.y,vx:(Math.random-.5)*5,vy:(Math.random-.5)*5,l:50,c:'#ffd72f'}); } }
+      WATER.vy+=.22;
+      WATER.vx*=.995;
+      let nx=WATER.x+WATER.vx, ny=WATER.y+WATER.vy;
+      if(!solid(nx,WATER.y)) WATER.x=nx; else WATER.vx*=-.15;
+      if(!solid(WATER.x,ny)){ WATER.y=ny; } else { WATER.vy=0; }
+      if(WATER.x-WATER.r<0||WATER.x+WATER.r>W) WATER.vx*=-.25;
+      for(const d of ducks){ if(!d.g && Math.hypot(WATER.x-d.x,WATER.y-d.y)<WATER.r+d.r){d.g=1; for(let i=0;i<16;i++)particles.push({x:d.x,y:d.y,vx:(Math.random-.5)*5,vy:(Math.random-.5)*5,l:50,c:'#ffd72f'}); } }
       countEl.textContent=ducks.filter(d=>d.g).length+' / 3';
       const target={x:W*levels[currentLevel].pipe,y:H*.84};
-      if(Math.hypot(SWAMPY.x-target.x,SWAMPY.y-target.y)<48){ win=true; wonAt=performance.now(); hint.style.opacity='1'; hint.textContent=ducks.every(d=>d.g)?'ALL DUCKS! SWAMPY IS HAPPY!':'YOU FOUND SWAMPY\'S SHOWER!'; if(currentLevel+2>unlocked){unlocked=currentLevel+2; localStorage.setItem('swampyUnlocked',unlocked)}}
+      if(Math.hypot(WATER.x-target.x,WATER.y-target.y)<48){ win=true; wonAt=performance.now(); hint.style.opacity='1'; hint.textContent=ducks.every(d=>d.g)?'BUCKET FULL — ALL DUCKS!':'BUCKET FULL!'; if(currentLevel+2>unlocked){unlocked=currentLevel+2; localStorage.setItem('waterUnlocked',unlocked)}}
     }
     function drawBackground(){
       const sky=ctx.createLinearGradient(0,0,0,H); sky.addColorStop(0,'#49b7d8'); sky.addColorStop(.55,'#91dce4'); sky.addColorStop(1,'#bfe9ce'); ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
@@ -131,31 +130,34 @@
     }
     function drawPipe(){
       ctx.save(); ctx.translate(W*levels[currentLevel].pipe,H*.84);
-      ctx.fillStyle='#133b43'; ctx.fillRect(-38,-12,76,70);
-      ctx.fillStyle='#4bd1ca'; ctx.fillRect(-31,-4,62,62);
-      ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(-20,-2,8,58);
-      ctx.fillStyle='#86eee1'; ctx.fillRect(-42,-19,84,25); ctx.strokeStyle='#12383f';ctx.lineWidth=7;ctx.strokeRect(-42,-19,84,25); ctx.restore();
+      ctx.strokeStyle='#8da9a9'; ctx.lineWidth=12; ctx.beginPath(); ctx.moveTo(-2,-98);ctx.lineTo(-2,-12);ctx.stroke();
+      ctx.strokeStyle='#d9ebeb';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-7,-98);ctx.lineTo(-7,-14);ctx.stroke();
+      ctx.fillStyle='#2bc3dc'; ctx.beginPath(); ctx.ellipse(0,-10,38,8,0,0,7);ctx.fill();
+      ctx.fillStyle='#879da2';ctx.beginPath();ctx.moveTo(-42,6);ctx.quadraticCurveTo(-35,54,-48,54);ctx.lineTo(48,54);ctx.quadraticCurveTo(35,54,42,6);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#dce8e5';ctx.beginPath();ctx.moveTo(-38,8);ctx.quadraticCurveTo(-31,48,-38,48);ctx.lineTo(-25,48);ctx.quadraticCurveTo(-18,48,-24,8);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#6fdbed';ctx.fillRect(-39,34,78,16);
+      ctx.strokeStyle='#526a70';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-42,6);ctx.quadraticCurveTo(-35,54,-48,54);ctx.lineTo(48,54);ctx.quadraticCurveTo(35,54,42,6);ctx.stroke();
+      ctx.restore();
     }
     function drawDuck(d){
       if(d.g)return; ctx.save();ctx.translate(d.x,d.y);ctx.rotate(Math.sin(performance.now()/300+d.x)*.08);
       ctx.fillStyle='#f1bd28';ctx.beginPath();ctx.ellipse(-8,5,18,13,0,0,7);ctx.fill();ctx.beginPath();ctx.arc(8,-7,12,0,7);ctx.fill();
       ctx.fillStyle='#ffb52b';ctx.beginPath();ctx.moveTo(18,-7);ctx.lineTo(31,-2);ctx.lineTo(18,2);ctx.fill();ctx.fillStyle='#173d45';ctx.beginPath();ctx.arc(12,-10,2,0,7);ctx.fill();ctx.restore();
     }
-    function drawSwampy(){
-      ctx.save();ctx.translate(SWAMPY.x,SWAMPY.y);ctx.rotate(Math.sin(performance.now()/450)*.05);
-      ctx.fillStyle='#78aa3d';ctx.beginPath();ctx.ellipse(0,3,21,25,0,0,7);ctx.fill();
-      ctx.fillStyle='#a9cf64';ctx.beginPath();ctx.ellipse(-2,-5,15,11,0,0,7);ctx.fill();
-      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-8,-12,6,0,7);ctx.arc(8,-12,6,0,7);ctx.fill();ctx.fillStyle='#17252a';ctx.beginPath();ctx.arc(-7,-11,2.5,0,7);ctx.arc(7,-11,2.5,0,7);ctx.fill();
-      ctx.fillStyle='#6f3b28';ctx.beginPath();ctx.ellipse(0,1,8,5,0,0,7);ctx.fill();ctx.fillStyle='#eee0a4';ctx.fillRect(-11,-1,22,4);ctx.restore();
+    function drawWater(){
+      ctx.save();ctx.translate(WATER.x,WATER.y);
+      ctx.fillStyle='rgba(105,226,255,.35)';ctx.beginPath();ctx.arc(0,0,15,0,7);ctx.fill();
+      ctx.fillStyle='#42c9ed';ctx.beginPath();ctx.arc(0,0,9,0,7);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(-3,-4,3,0,7);ctx.fill();ctx.restore();
     }
     function render(){
-      drawBackground();drawDirt();drawPipe();ducks.forEach(drawDuck);drawSwampy();
+      drawBackground();drawDirt();drawPipe();ducks.forEach(drawDuck);drawWater();
       for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.l--;ctx.globalAlpha=Math.max(0,p.l/50);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,4,0,7);ctx.fill();ctx.globalAlpha=1;if(p.l<=0)particles.splice(i,1)}
-      if(win){ctx.fillStyle='rgba(3,28,38,.72)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#ffe66b';ctx.font='900 '+Math.min(72,W*.1)+'px Impact';ctx.fillText('LEVEL CLEARED!',W/2,H*.48);ctx.fillStyle='#fff';ctx.font='700 20px system-ui';ctx.fillText('Swampy is squeaky clean!',W/2,H*.48+38);}
+      if(win){ctx.fillStyle='rgba(3,28,38,.72)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#ffe66b';ctx.font='900 '+Math.min(72,W*.1)+'px Impact';ctx.fillText('LEVEL CLEARED!',W/2,H*.48);ctx.fillStyle='#fff';ctx.font='700 20px system-ui';ctx.fillText('The bucket is full!',W/2,H*.48+38);}
     }
     const overlay=document.getElementById('menuOverlay'), hud=document.getElementById('hud'), hintEl=document.getElementById('hint');
     function buildMenu(){
-      overlay.innerHTML=`<div class="menuCard"><h1 class="logo">DIG TO<br>SWAMPY</h1><div class="subtitle">CHOOSE A LEVEL</div><div class="levels">${levels.map((l,i)=>`<button class="levelBtn ${i+1>unlocked?'locked':''}" data-level="${i}" ${i+1>unlocked?'disabled':''}>${i+1}<small>${l.name}</small></button>`).join('')}</div></div>`;
+      overlay.innerHTML=`<div class="menuCard"><h1 class="logo">DIG FOR<br>WATER</h1><div class="subtitle">CHOOSE A LEVEL</div><div class="levels">${levels.map((l,i)=>`<button class="levelBtn ${i+1>unlocked?'locked':''}" data-level="${i}" ${i+1>unlocked?'disabled':''}>${i+1}<small>${l.name}</small></button>`).join('')}</div></div>`;
       overlay.querySelectorAll('.levelBtn:not(.locked)').forEach(btn=>btn.onclick=()=>startLevel(Number(btn.dataset.level)));
     }
     function showMenu(){overlay.classList.remove('hidden');hud.classList.add('hidden');hintEl.classList.add('hidden');currentLevel=-1}
