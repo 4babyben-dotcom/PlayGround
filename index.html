@@ -106,6 +106,9 @@
       if(!solid(nx,WATER.y)) WATER.x=nx; else WATER.vx*=-.15;
       if(!solid(WATER.x,ny)){ WATER.y=ny; } else { WATER.vy=0; }
       if(WATER.x-WATER.r<0||WATER.x+WATER.r>W) WATER.vx*=-.25;
+      if(drops.length<180) {
+        for(let i=0;i<3;i++) drops.push({x:WATER.x+(Math.random-.5)*12,y:WATER.y+(Math.random-.5)*8,vx:(WATER.vx||0)*.4+(Math.random-.5)*1.8,vy:Math.max(.3,WATER.vy*.35)+(Math.random-.5)*.8,r:2+Math.random()*4,l:55+Math.random()*45});
+      }
       for(const d of ducks){ if(!d.g && Math.hypot(WATER.x-d.x,WATER.y-d.y)<WATER.r+d.r){d.g=1; for(let i=0;i<16;i++)particles.push({x:d.x,y:d.y,vx:(Math.random-.5)*5,vy:(Math.random-.5)*5,l:50,c:'#ffd72f'}); } }
       countEl.textContent=ducks.filter(d=>d.g).length+' / 3';
       const target={x:W*levels[currentLevel].pipe,y:H*.84};
@@ -146,12 +149,13 @@
     }
     function drawWater(){
       ctx.save();ctx.translate(WATER.x,WATER.y);
-      ctx.fillStyle='rgba(105,226,255,.35)';ctx.beginPath();ctx.arc(0,0,15,0,7);ctx.fill();
-      ctx.fillStyle='#42c9ed';ctx.beginPath();ctx.arc(0,0,9,0,7);ctx.fill();
-      ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(-3,-4,3,0,7);ctx.fill();ctx.restore();
+      ctx.fillStyle='rgba(105,226,255,.35)';ctx.beginPath();ctx.arc(0,0,22,0,7);ctx.fill();
+      ctx.fillStyle='#42c9ed';ctx.beginPath();ctx.arc(0,0,12,0,7);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(-4,-5,4,0,7);ctx.fill();ctx.restore();
     }
     function render(){
       drawBackground();drawDirt();drawPipe();ducks.forEach(drawDuck);drawWater();
+      for(let i=drops.length-1;i>=0;i--){const d=drops[i];d.x+=d.vx;d.y+=d.vy;d.vy+=.05;d.l--;ctx.globalAlpha=Math.max(.08,d.l/100);ctx.fillStyle='#48cdf1';ctx.beginPath();ctx.arc(d.x,d.y,d.r,0,7);ctx.fill();ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.arc(d.x-d.r*.25,d.y-d.r*.35,Math.max(1,d.r*.35),0,7);ctx.fill();ctx.globalAlpha=1;if(d.l<=0)drops.splice(i,1)}
       for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.l--;ctx.globalAlpha=Math.max(0,p.l/50);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,4,0,7);ctx.fill();ctx.globalAlpha=1;if(p.l<=0)particles.splice(i,1)}
       if(win){ctx.fillStyle='rgba(3,28,38,.72)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#ffe66b';ctx.font='900 '+Math.min(72,W*.1)+'px Impact';ctx.fillText('LEVEL CLEARED!',W/2,H*.48);ctx.fillStyle='#fff';ctx.font='700 20px system-ui';ctx.fillText('The bucket is full!',W/2,H*.48+38);}
     }
