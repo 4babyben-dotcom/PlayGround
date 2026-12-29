@@ -26,14 +26,38 @@
   <canvas id="game"></canvas>
   <div id="hud">
     <div class="panel"><div class="duck"></div><div><div class="label">Ducks</div><div id="count">0 / 3</div></div></div>
-    <div id="actions"><button id="reset">RESET</button></div>
+    <div id="actions"><button id="menu">MENU</button><button id="reset">RESET</button></div>
   </div>
   <div id="hint">DRAG THROUGH THE DIRT TO MAKE A PATH</div>
+  <div id="menuOverlay"></div>
+  <style>
+    #hud.hidden { display:none; }
+    #hint.hidden { display:none; }
+    #menuOverlay { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,rgba(7,42,58,.96),rgba(10,76,78,.96)); }
+    #menuOverlay.hidden { display:none; }
+    .menuCard { width:min(760px,calc(100vw - 28px)); border:5px solid #0b4a59; border-radius:28px; background:#123746; box-shadow:0 14px 0 rgba(5,25,33,.7),0 30px 70px rgba(0,0,0,.35); padding:28px; text-align:center; }
+    .logo { margin:0 0 6px; color:#ffe86c; font-size:clamp(42px,8vw,74px); line-height:.92; text-shadow:0 5px 0 #b85b31,0 9px 0 #082e39; letter-spacing:1px; }
+    .subtitle { margin:14px 0 24px; color:#bfe7df; font:800 14px system-ui,sans-serif; letter-spacing:3px; }
+    .levels { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+    .levelBtn { height:105px; min-width:0; border:4px solid #092e3c; border-radius:18px; background:#ffd95a; color:#173d45; font:900 28px system-ui,sans-serif; padding:8px 4px; box-shadow:0 7px 0 #092b38; position:relative; }
+    .levelBtn small { display:block; margin-top:8px; color:#577064; font-size:12px; }
+    .levelBtn.locked { filter:saturate(.3); background:#66818a; color:#c3d0d1; cursor:not-allowed; }
+    .levelBtn.locked:after { content:'🔒'; position:absolute; right:7px; top:7px; font-size:14px; }
+    @media(max-width:620px){ .menuCard{padding:20px 12px}.levels{grid-template-columns:repeat(3,1fr)}.levelBtn{height:88px}.panel{min-width:145px}.logo{font-size:48px} }
+  </style>
   <script>
   (() => {
     const canvas=document.getElementById('game'), ctx=canvas.getContext('2d'), countEl=document.getElementById('count'), hint=document.getElementById('hint');
     let W,H,dpr,grid,cols,rows,particles=[],ducks=[],drops=[],win=false,lose=false,drag=false,started=false,wonAt=0;
+    let currentLevel=-1, unlocked=Number(localStorage.getItem('swampyUnlocked')||1);
     const SWAMPY={x:0,y:0,r:19,vx:0,vy:0,onGround:false};
+    const levels=[
+      {name:'First Splash',pipe:.5,spawn:.5,ducks:[[.28,.55],[.72,.44],[.61,.68]],rock:[[.5,.48,.08,.09],[.18,.72,.10,.06]]},
+      {name:'The Long Way',pipe:.78,spawn:.22,ducks:[[.35,.42],[.62,.58],[.84,.38]],rock:[[.48,.36,.07,.22],[.28,.64,.18,.07],[.70,.74,.10,.10]]},
+      {name:'Rocky Route',pipe:.18,spawn:.82,ducks:[[.32,.38],[.50,.68],[.78,.44]],rock:[[.42,.30,.07,.30],[.62,.42,.07,.28],[.25,.72,.18,.08]]},
+      {name:'Twin Towers',pipe:.50,spawn:.12,ducks:[[.18,.48],[.82,.48],[.50,.72]],rock:[[.30,.38,.10,.28],[.70,.38,.10,.28],[.46,.58,.08,.08]]},
+      {name:'Swampy\'s Maze',pipe:.82,spawn:.18,ducks:[[.32,.35],[.50,.58],[.72,.76]],rock:[[.25,.42,.30,.07],[.55,.30,.07,.30],[.45,.72,.30,.07],[.78,.48,.07,.22]]}
+    ];
 
     function resize(){
       dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
@@ -41,15 +65,20 @@
       reset();
     }
     function reset(){
+      if(currentLevel<0)return;
+      const level=levels[currentLevel];
       cols=Math.ceil(W/12); rows=Math.ceil(H/12); grid=new Uint8Array(cols*rows);
       for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
         let px=x*12, py=y*12;
         if(py>H*.25 || (py>H*.18&&Math.abs(px-W*.5)<W*.28)) grid[y*cols+x]=1;
       }
-      // Keep the two sides and caverns as solid obstacles.
-      SWAMPY.x=W*.5; SWAMPY.y=H*.09; SWAMPY.vx=SWAMPY.vy=0;
+      for(const r of level.rock){
+        const rx=r[0]*W, ry=r[1]*H, rw=r[2]*W, rh=r[3]*H;
+        for(let y=Math.floor(ry/12);y<=Math.ceil((ry+rh)/12)&&y<rows;y++) for(let x=Math.floor(rx/12);x<=Math.ceil((rx+rw)/12)&&x<cols;x++) grid[y*cols+x]=2;
+      }
+      SWAMPY.x=W*level.spawn; SWAMPY.y=H*.09; SWAMPY.vx=SWAMPY.vy=0;
       particles=[]; drops=[];
-      ducks=[{x:W*.28,y:H*.55,r:16,g:0},{x:W*.72,y:H*.44,r:16,g:0},{x:W*.61,y:H*.68,r:16,g:0}];
+      ducks=level.ducks.map(d=>({x:d[0]*W,y:d[1]*H,r:16,g:0}));
       win=lose=false; countEl.textContent='0 / 3'; hint.style.opacity='1'; hint.textContent='DRAG THROUGH THE DIRT TO MAKE A PATH'; started=false;
     }
     function carve(x,y){
@@ -80,8 +109,8 @@
       if(SWAMPY.x-SWAMPY.r<0||SWAMPY.x+SWAMPY.r>W) SWAMPY.vx*=-.25;
       for(const d of ducks){ if(!d.g && Math.hypot(SWAMPY.x-d.x,SWAMPY.y-d.y)<SWAMPY.r+d.r){d.g=1; for(let i=0;i<16;i++)particles.push({x:d.x,y:d.y,vx:(Math.random-.5)*5,vy:(Math.random-.5)*5,l:50,c:'#ffd72f'}); } }
       countEl.textContent=ducks.filter(d=>d.g).length+' / 3';
-      const target={x:W*.5,y:H*.84};
-      if(Math.hypot(SWAMPY.x-target.x,SWAMPY.y-target.y)<48){ win=true; wonAt=performance.now(); hint.style.opacity='1'; hint.textContent=ducks.every(d=>d.g)?'ALL DUCKS! SWAMPY IS HAPPY!':'YOU FOUND SWAMPY\'S SHOWER!'; }
+      const target={x:W*levels[currentLevel].pipe,y:H*.84};
+      if(Math.hypot(SWAMPY.x-target.x,SWAMPY.y-target.y)<48){ win=true; wonAt=performance.now(); hint.style.opacity='1'; hint.textContent=ducks.every(d=>d.g)?'ALL DUCKS! SWAMPY IS HAPPY!':'YOU FOUND SWAMPY\'S SHOWER!'; if(currentLevel+2>unlocked){unlocked=currentLevel+2; localStorage.setItem('swampyUnlocked',unlocked)}}
     }
     function drawBackground(){
       const sky=ctx.createLinearGradient(0,0,0,H); sky.addColorStop(0,'#49b7d8'); sky.addColorStop(.55,'#91dce4'); sky.addColorStop(1,'#bfe9ce'); ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
@@ -93,14 +122,15 @@
     }
     function drawDirt(){
       for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) if(grid[y*cols+x]){
-        const px=x*12,py=y*12;
+        const px=x*12,py=y*12, type=grid[y*cols+x];
         const brown=(x*7+y*11)%4;
-        ctx.fillStyle=['#9a642f','#a97038','#89582b','#b07a3f'][brown]; ctx.fillRect(px,py,13,13);
-        if((x+y)%9===0){ctx.fillStyle='rgba(74,43,20,.35)';ctx.fillRect(px+3,py+4,3,3)}
+        ctx.fillStyle=type===2?'#63727a':['#9a642f','#a97038','#89582b','#b07a3f'][brown]; ctx.fillRect(px,py,13,13);
+        if(type===2){ctx.fillStyle='rgba(230,238,232,.14)';ctx.fillRect(px+2,py+2,4,3)}
+        else if((x+y)%9===0){ctx.fillStyle='rgba(74,43,20,.35)';ctx.fillRect(px+3,py+4,3,3)}
       }
     }
     function drawPipe(){
-      ctx.save(); ctx.translate(W*.5,H*.84);
+      ctx.save(); ctx.translate(W*levels[currentLevel].pipe,H*.84);
       ctx.fillStyle='#133b43'; ctx.fillRect(-38,-12,76,70);
       ctx.fillStyle='#4bd1ca'; ctx.fillRect(-31,-4,62,62);
       ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(-20,-2,8,58);
@@ -123,8 +153,18 @@
       for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.l--;ctx.globalAlpha=Math.max(0,p.l/50);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,4,0,7);ctx.fill();ctx.globalAlpha=1;if(p.l<=0)particles.splice(i,1)}
       if(win){ctx.fillStyle='rgba(3,28,38,.72)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#ffe66b';ctx.font='900 '+Math.min(72,W*.1)+'px Impact';ctx.fillText('LEVEL CLEARED!',W/2,H*.48);ctx.fillStyle='#fff';ctx.font='700 20px system-ui';ctx.fillText('Swampy is squeaky clean!',W/2,H*.48+38);}
     }
+    const overlay=document.getElementById('menuOverlay'), hud=document.getElementById('hud'), hintEl=document.getElementById('hint');
+    function buildMenu(){
+      overlay.innerHTML=`<div class="menuCard"><h1 class="logo">DIG TO<br>SWAMPY</h1><div class="subtitle">CHOOSE A LEVEL</div><div class="levels">${levels.map((l,i)=>`<button class="levelBtn ${i+1>unlocked?'locked':''}" data-level="${i}" ${i+1>unlocked?'disabled':''}>${i+1}<small>${l.name}</small></button>`).join('')}</div></div>`;
+      overlay.querySelectorAll('.levelBtn:not(.locked)').forEach(btn=>btn.onclick=()=>startLevel(Number(btn.dataset.level)));
+    }
+    function showMenu(){overlay.classList.remove('hidden');hud.classList.add('hidden');hintEl.classList.add('hidden');currentLevel=-1}
+    function startLevel(i){currentLevel=i;overlay.classList.add('hidden');hud.classList.remove('hidden');hintEl.classList.remove('hidden');reset()}
     document.getElementById('reset').onclick=reset;
-    function loop(){update();render();requestAnimationFrame(loop)}
+    document.getElementById('menu').onclick=()=>{buildMenu();showMenu()};
+    addEventListener('keydown',e=>{if(e.key==='r'||e.key==='R')reset();if(e.key==='Escape')showMenu()});
+    function loop(){update();if(currentLevel>=0)render();else{drawBackground();ctx.fillStyle='rgba(4,25,37,.35)';ctx.fillRect(0,0,W,H)}requestAnimationFrame(loop)}
+    buildMenu();showMenu();
     addEventListener('resize',resize); resize(); loop();
   })();
   </script>
