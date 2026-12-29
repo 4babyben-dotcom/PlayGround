@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Dig to Swampy</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin:0; overflow:hidden; background:#07151f; font-family:Impact,"Arial Black",system-ui,sans-serif; user-select:none; }
+    canvas { display:block; width:100vw; height:100vh; touch-action:none; }
+    #hud { position:fixed; inset:0 0 auto 0; height:92px; pointer-events:none; display:flex; align-items:flex-start; justify-content:space-between; padding:18px 24px; }
+    .panel { height:58px; min-width:170px; border:3px solid #0b3d50; border-radius:18px; background:rgba(4,25,37,.92); box-shadow:0 5px 0 rgba(0,0,0,.25), inset 0 2px rgba(255,255,255,.06); display:flex; align-items:center; gap:10px; padding:8px 13px; color:white; }
+    .duck { width:38px; height:38px; border-radius:55% 55% 48% 48%; background:#ffd735; position:relative; border:3px solid #c79416; transform:rotate(-4deg); }
+    .duck:before { content:""; position:absolute; width:14px; height:14px; border-radius:50%; background:#ffdc45; border:3px solid #c79416; right:-11px; top:-5px; }
+    .duck:after { content:""; position:absolute; width:13px; height:8px; border-radius:50%; background:#f47a29; right:-21px; top:-1px; transform:rotate(8deg); }
+    #count { font-size:25px; letter-spacing:1px; }
+    .label { font-family:system-ui,sans-serif; font-size:12px; opacity:.7; text-transform:uppercase; }
+    #actions { pointer-events:auto; display:flex; gap:8px; }
+    button { height:54px; border:3px solid #082d3d; border-radius:16px; background:#fff4ad; color:#173d45; font:900 16px system-ui,sans-serif; padding:0 16px; box-shadow:0 5px 0 #092b38; cursor:pointer; }
+    button:active { transform:translateY(3px); box-shadow:0 2px 0 #092b38; }
+    #hint { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); color:white; background:rgba(3,24,35,.82); border:2px solid rgba(255,255,255,.12); border-radius:22px; padding:10px 18px; font:800 14px system-ui,sans-serif; pointer-events:none; text-align:center; transition:.25s; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div class="panel"><div class="duck"></div><div><div class="label">Ducks</div><div id="count">0 / 3</div></div></div>
+    <div id="actions"><button id="reset">RESET</button></div>
+  </div>
+  <div id="hint">DRAG THROUGH THE DIRT TO MAKE A PATH</div>
+  <script>
+  (() => {
+    const canvas=document.getElementById('game'), ctx=canvas.getContext('2d'), countEl=document.getElementById('count'), hint=document.getElementById('hint');
+    let W,H,dpr,grid,cols,rows,particles=[],ducks=[],drops=[],win=false,lose=false,drag=false,started=false,wonAt=0;
+    const SWAMPY={x:0,y:0,r:19,vx:0,vy:0,onGround:false};
+
+    function resize(){
+      dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+      canvas.width=W*dpr; canvas.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+      reset();
+    }
+    function reset(){
+      cols=Math.ceil(W/12); rows=Math.ceil(H/12); grid=new Uint8Array(cols*rows);
+      for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+        let px=x*12, py=y*12;
+        if(py>H*.25 || (py>H*.18&&Math.abs(px-W*.5)<W*.28)) grid[y*cols+x]=1;
+      }
+      // Keep the two sides and caverns as solid obstacles.
+      SWAMPY.x=W*.5; SWAMPY.y=H*.09; SWAMPY.vx=SWAMPY.vy=0;
+      particles=[]; drops=[];
+      ducks=[{x:W*.28,y:H*.55,r:16,g:0},{x:W*.72,y:H*.44,r:16,g:0},{x:W*.61,y:H*.68,r:16,g:0}];
+      win=lose=false; countEl.textContent='0 / 3'; hint.style.opacity='1'; hint.textContent='DRAG THROUGH THE DIRT TO MAKE A PATH'; started=false;
+    }
+    function carve(x,y){
+      const r=38;
+      for(let yy=-r/12;yy<=r/12;yy++) for(let xx=-r/12;xx<=r/12;xx++){
+        const gx=Math.floor((x+xx*12)/12), gy=Math.floor((y+yy*12)/12);
+        if(gx>=0&&gy>=0&&gx<cols&&gy<rows) grid[gy*cols+gx]=0;
+      }
+    }
+    function pointer(e){
+      const p=e.touches?e.touches[0]:e; return {x:p.clientX,y:p.clientY};
+    }
+    canvas.addEventListener('pointerdown',e=>{drag=true; started=true; canvas.setPointerCapture(e.pointerId); const p=pointer(e); carve(p.x,p.y); hint.style.opacity='.45';});
+    canvas.addEventListener('pointermove',e=>{if(drag){const p=pointer(e); carve(p.x,p.y);}});
+    window.addEventListener('pointerup',()=>drag=false);
+
+    function solid(px,py){
+      const gx=Math.floor(px/12),gy=Math.floor(py/12); return gx<0||gy<0||gx>=cols||gy>=rows||grid[gy*cols+gx]===1;
+    }
+    function update(){
+      if(!started||win||lose) return;
+      SWAMPY.vy+=.22;
+      SWAMPY.vx*=.995;
+      let nx=SWAMPY.x+SWAMPY.vx, ny=SWAMPY.y+SWAMPY.vy;
+      SWAMPY.onGround=false;
+      if(!solid(nx,SWAMPY.y)) SWAMPY.x=nx; else SWAMPY.vx*=-.15;
+      if(!solid(SWAMPY.x,ny)){ SWAMPY.y=ny; } else { SWAMPY.vy=0; SWAMPY.onGround=true; }
+      if(SWAMPY.x-SWAMPY.r<0||SWAMPY.x+SWAMPY.r>W) SWAMPY.vx*=-.25;
+      for(const d of ducks){ if(!d.g && Math.hypot(SWAMPY.x-d.x,SWAMPY.y-d.y)<SWAMPY.r+d.r){d.g=1; for(let i=0;i<16;i++)particles.push({x:d.x,y:d.y,vx:(Math.random-.5)*5,vy:(Math.random-.5)*5,l:50,c:'#ffd72f'}); } }
+      countEl.textContent=ducks.filter(d=>d.g).length+' / 3';
+      const target={x:W*.5,y:H*.84};
+      if(Math.hypot(SWAMPY.x-target.x,SWAMPY.y-target.y)<48){ win=true; wonAt=performance.now(); hint.style.opacity='1'; hint.textContent=ducks.every(d=>d.g)?'ALL DUCKS! SWAMPY IS HAPPY!':'YOU FOUND SWAMPY\'S SHOWER!'; }
+    }
+    function drawBackground(){
+      const sky=ctx.createLinearGradient(0,0,0,H); sky.addColorStop(0,'#49b7d8'); sky.addColorStop(.55,'#91dce4'); sky.addColorStop(1,'#bfe9ce'); ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='rgba(255,255,255,.9)';
+      ctx.beginPath(); ctx.arc(W*.12,H*.14,28,0,7); ctx.arc(W*.12+28,H*.14-8,22,0,7); ctx.arc(W*.12+52,H*.14+4,20,0,7); ctx.fill();
+      ctx.beginPath(); ctx.arc(W*.78,H*.12,34,0,7); ctx.arc(W*.78+35,H*.12-10,26,0,7); ctx.arc(W*.78+62,H*.12+5,23,0,7); ctx.fill();
+      ctx.fillStyle='#77be72'; ctx.fillRect(0,H*.22,W,H*.045);
+      ctx.fillStyle='#5aa85d'; ctx.beginPath(); ctx.moveTo(0,H*.22); for(let x=0;x<=W;x+=24)ctx.lineTo(x,H*.22-Math.sin(x*.03)*5); ctx.lineTo(W,H*.22);ctx.fill();
+    }
+    function drawDirt(){
+      for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) if(grid[y*cols+x]){
+        const px=x*12,py=y*12;
+        const brown=(x*7+y*11)%4;
+        ctx.fillStyle=['#9a642f','#a97038','#89582b','#b07a3f'][brown]; ctx.fillRect(px,py,13,13);
+        if((x+y)%9===0){ctx.fillStyle='rgba(74,43,20,.35)';ctx.fillRect(px+3,py+4,3,3)}
+      }
+    }
+    function drawPipe(){
+      ctx.save(); ctx.translate(W*.5,H*.84);
+      ctx.fillStyle='#133b43'; ctx.fillRect(-38,-12,76,70);
+      ctx.fillStyle='#4bd1ca'; ctx.fillRect(-31,-4,62,62);
+      ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(-20,-2,8,58);
+      ctx.fillStyle='#86eee1'; ctx.fillRect(-42,-19,84,25); ctx.strokeStyle='#12383f';ctx.lineWidth=7;ctx.strokeRect(-42,-19,84,25); ctx.restore();
+    }
+    function drawDuck(d){
+      if(d.g)return; ctx.save();ctx.translate(d.x,d.y);ctx.rotate(Math.sin(performance.now()/300+d.x)*.08);
+      ctx.fillStyle='#f1bd28';ctx.beginPath();ctx.ellipse(-8,5,18,13,0,0,7);ctx.fill();ctx.beginPath();ctx.arc(8,-7,12,0,7);ctx.fill();
+      ctx.fillStyle='#ffb52b';ctx.beginPath();ctx.moveTo(18,-7);ctx.lineTo(31,-2);ctx.lineTo(18,2);ctx.fill();ctx.fillStyle='#173d45';ctx.beginPath();ctx.arc(12,-10,2,0,7);ctx.fill();ctx.restore();
+    }
+    function drawSwampy(){
+      ctx.save();ctx.translate(SWAMPY.x,SWAMPY.y);ctx.rotate(Math.sin(performance.now()/450)*.05);
+      ctx.fillStyle='#78aa3d';ctx.beginPath();ctx.ellipse(0,3,21,25,0,0,7);ctx.fill();
+      ctx.fillStyle='#a9cf64';ctx.beginPath();ctx.ellipse(-2,-5,15,11,0,0,7);ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-8,-12,6,0,7);ctx.arc(8,-12,6,0,7);ctx.fill();ctx.fillStyle='#17252a';ctx.beginPath();ctx.arc(-7,-11,2.5,0,7);ctx.arc(7,-11,2.5,0,7);ctx.fill();
+      ctx.fillStyle='#6f3b28';ctx.beginPath();ctx.ellipse(0,1,8,5,0,0,7);ctx.fill();ctx.fillStyle='#eee0a4';ctx.fillRect(-11,-1,22,4);ctx.restore();
+    }
+    function render(){
+      drawBackground();drawDirt();drawPipe();ducks.forEach(drawDuck);drawSwampy();
+      for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.l--;ctx.globalAlpha=Math.max(0,p.l/50);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,4,0,7);ctx.fill();ctx.globalAlpha=1;if(p.l<=0)particles.splice(i,1)}
+      if(win){ctx.fillStyle='rgba(3,28,38,.72)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#ffe66b';ctx.font='900 '+Math.min(72,W*.1)+'px Impact';ctx.fillText('LEVEL CLEARED!',W/2,H*.48);ctx.fillStyle='#fff';ctx.font='700 20px system-ui';ctx.fillText('Swampy is squeaky clean!',W/2,H*.48+38);}
+    }
+    document.getElementById('reset').onclick=reset;
+    function loop(){update();render();requestAnimationFrame(loop)}
+    addEventListener('resize',resize); resize(); loop();
+  })();
+  </script>
+</body>
+</html>
